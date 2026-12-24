@@ -33,6 +33,17 @@ for it in find(d):
         users=it.get("RelatedUserInfo",{})
         nick=next(iter(users.values()))["BaseInfo"]["Nickname"] if users else ""
         new.append({"id":i,"author":nick,"desc":(b.get("Desc") or "")[:80]})
+known={x["id"] for x in new}
+def find_ids(o):
+    if isinstance(o,dict):
+        if "ItemIds" in o:
+            for x in o["ItemIds"]: yield str(x)
+        for v in o.values(): yield from find_ids(v)
+    elif isinstance(o,list):
+        for v in o: yield from find_ids(v)
+for i in find_ids(d):
+    if i not in seen and i not in known:
+        new.append({"id":i,"author":"","desc":"(图文作品，CLI 无详情，用 id 抓取)"})
 print(json.dumps({"new":new},ensure_ascii=False))
 ')"
 NEW_COUNT="$(printf '%s' "$RESULT" | python3 -c 'import json,sys; print(len(json.load(sys.stdin).get("new",[])))' 2>/dev/null || echo 0)"
