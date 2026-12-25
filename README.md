@@ -47,7 +47,7 @@ Stash 是一个抖音收藏自动总结系统，三部分：
 - `transcript`（语音转写，视频）、`summary`（AI 总结）
 - `images`（图集原图列表）
 - `category`（内容分类，空=未分类）
-- `sourceUrl`（原链接）
+- `sourceUrl`（原链接）：用户直发的 v.douyin.com 短链原样存；收藏入库只有作品 ID 时，用 `https://m.douyin.com/share/video|note/<aweme_id>`（见下「打开原链接直达抖音」）
 - 原文件：小文件直接存空间；大视频存 CDN 直链 `originalUrl` + `downloadFilename`，点保存时后端流式拉取分片、手机拼回
 - `createdAt`
 
@@ -57,6 +57,7 @@ Stash 是一个抖音收藏自动总结系统，三部分：
 - `deleteEntry`：删记录连同封面/图集/原文件
 - `uploadOriginal`：给已有记录补原文件/补封面（coverUrl）
 - `setCategory`：手动改分类（空字符串=未分类）
+- `setSourceUrl`：按 id 或 awemeId 更新一条记录的 sourceUrl（补/换原链接用）
 - `prepareOriginalDownload`：保存按钮调用，返回分片地址；直链过期时明确报错提示重新抓取，禁止静默失败
 
 ### 关键约束
@@ -135,6 +136,14 @@ Stash 是一个抖音收藏自动总结系统，三部分：
   - 图文：用 ID 拼分享链接正常抓取，addentry **必须传 coverUrl + images 预览地址**（只传 originalFiles 预览会空，真实踩过）
   - 纯文本长文：分享页抓不到正文（filter_reason=long_article_low_version），改走详情接口：带移动端 UA 请求 `https://api.amemv.com/aweme/v1/aweme/detail/?aweme_id=<id>&aid=6383&device_platform=web&version_code=190500`，全文在 `aweme_detail.article_info.article_content`（JSON 字符串，含 markdown 全文），标题取 desc，封面取 `article_info.fe_data.image_list[0].high_image_url`，kind=text 入库；**markdown 全文必须传 transcript 字段**（空间显示全文靠它，只存 originalFile 文件不显示，真实踩过），同时存文件作 originalFile 供保存
 - 口令分享的文章仍解不了：让用户发标题，按「标题+作者」搜全文镜像站入库
+
+### 打开原链接直达抖音（2026-12-25 实机验证）
+收藏入库只有作品 ID，「打开原链接」要直达抖音 App 而不是网页中间页，关键在链接域名：
+- ✅ `https://m.douyin.com/share/video/<aweme_id>` / `https://m.douyin.com/share/note/<aweme_id>`：m.douyin.com 的 iOS Universal Link 名单（`/.well-known/apple-app-site-association`）含 `/share/video*`、`/share/note*`，点开直达抖音作品页。**收藏入库 sourceUrl 一律用这个格式**（按类型选 video/note）
+- ❌ `https://www.iesdouyin.com/share/video|note/<id>/`：不在 Universal Link 名单，落 H5 中间页（裸链接甚至是报错页），还要点「打开抖音」
+- ❌ `snssdk1128://aweme/detail/<id>` scheme：在 App 内置浏览器（WKWebView）里 JS 触发和真实锚点都被静默拦截，点了没反应
+- ❌ 带 share_sign 的官方分享链接（详情接口 share_url）：仍是 iesdouyin 域名，照样落 H5 页
+- v.douyin.com 短链是 Universal Link 直达，但只能由抖音服务端签发（App 内分享/开放平台权限），官方 CLI 只给作品 ID，造不出来；用户直发的短链原样存即可
 
 ### 耗时预期（提前告诉用户）
 总耗时 ≈ 1 分钟 + 视频时长×0.4。开始处理时先确认收到并给预期，完成后主动推送总结，不要让用户等到以为坏了。
